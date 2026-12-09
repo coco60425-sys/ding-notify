@@ -20,13 +20,17 @@ const 今天 = tw.toISOString().slice(0, 10);
 const 現在 = tw.getUTCHours() * 60 + tw.getUTCMinutes();
 
 const b = await get('board');
-if (!b || !b.flavor) { console.log('沒有小人，不提醒'); process.exit(0); }
-const 時間 = [b.b, b.l, b.d];
+if ((!b || !b.flavor) && !['早餐', '午餐', '晚餐'].includes(process.env.TEST_MEAL)) { console.log('沒有小人，不提醒'); process.exit(0); }
+const 時間 = b ? [b.b, b.l, b.d] : [];
 const 吃過 = (await get(`eaten/${今天}`)) || {};
 const 發過 = (await get(`pushed/${今天}`)) || {};
 
 let 要發 = null;
-for (let m = 0; m < 3; m++) {
+// 2026-12-09 模擬通知：在 GitHub 按「Run workflow」時選餐別和第幾則，就馬上發一則（不管現在幾點、吃過沒）
+const 測餐 = ['早餐', '午餐', '晚餐'].indexOf(process.env.TEST_MEAL || '');
+const 測則 = ['1 用餐時間到', '2 過了30分鐘', '3 剩最後5分鐘'].indexOf(process.env.TEST_K || '');
+if (測餐 >= 0 && 測則 >= 0) 要發 = { meal: 測餐, k: 測則, t: Date.now() };
+for (let m = 0; m < 3 && !要發; m++) {
   if (吃過[m] || typeof 時間[m] !== 'number') continue;
   // 2026-12-08 她改的：用餐時間、過 30 分鐘、截止前 5 分鐘（k ＝ 0／1／2，sw.js 照 k 寫字）
   const 事件 = [[0, 時間[m]], [1, 時間[m] + 30], [2, 死線[m] - 5]];
@@ -37,7 +41,7 @@ for (let m = 0; m < 3; m++) {
   要發 = { meal: m, k, t: Date.now() };
 }
 if (!要發) { console.log('現在不用發'); process.exit(0); }
-await put(`pushed/${今天}`, 發過);
+if (測餐 < 0) await put(`pushed/${今天}`, 發過);       // 模擬的不記成「發過」，不影響今天真正的提醒
 await put('notice', 要發);
 
 // VAPID JWT（ES256）
@@ -59,4 +63,4 @@ for (const [編號, s] of Object.entries(訂閱)) {
   if (r.status === 404 || r.status === 410) await fetch(`${base}/push/${編號}.json`, { method: 'DELETE' });
   console.log(`第 ${總共} 支 → ${r.status}`);
 }
-console.log(`${['早', '午', '晚'][要發.meal]}餐 第 ${要發.k} 則：${成功}/${總共} 支手機收到`);
+console.log(`${測餐 >= 0 ? '【模擬】' : ''}${['早', '午', '晚'][要發.meal]}餐 第 ${要發.k + 1} 則：${成功}/${總共} 支手機收到`);
