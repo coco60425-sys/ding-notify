@@ -2,7 +2,17 @@ name: ding-notify
 on:
   schedule:
     - cron: '*/5 21-23,0-12 * * *'   # 台灣 05:00–20:59（UTC+8）
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      meal:
+        description: '模擬哪一餐（選「不模擬」就照平常的時間判斷）'
+        type: choice
+        options: ['不模擬', '早餐', '午餐', '晚餐']
+        default: '不模擬'
+      which:
+        description: '模擬第幾則'
+        type: choice
+        options: ['1 用餐時間到', '2 過了30分鐘', '3 剩最後5分鐘']
 concurrency: ding-notify
 jobs:
   notify:
@@ -17,3 +27,5 @@ jobs:
           BOARD_ID: ${{ secrets.BOARD_ID }}
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
           VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
+          TEST_MEAL: ${{ inputs.meal }}
+          TEST_K: ${{ inputs.which }}
