@@ -23,6 +23,12 @@ const b = await get('board');
 if ((!b || !b.flavor) && !['早餐', '午餐', '晚餐'].includes(process.env.TEST_MEAL)) { console.log('沒有小人，不提醒'); process.exit(0); }
 const 時間 = b ? [b.b, b.l, b.d] : [];
 const 吃過 = (await get(`eaten/${今天}`)) || {};
+// 2026-12-09 她問「提早吃飯打卡了還會通知嗎」：以前只看 eaten，但沒人寫它 → 打過卡照樣催。
+// 現在三個來源任一個說吃過就不發：手機打卡寫的 eaten、手機最後一次打卡 checkin、板子回報的 ate（滑桿打卡也算）。
+const 台灣日 = (ms) => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);
+const ck = await get('checkin');
+if (ck && typeof ck.meal === 'number' && ck.t && 台灣日(ck.t) === 今天) 吃過[ck.meal] = true;
+if (b && typeof b.ate === 'number' && b.seen && 台灣日(b.seen) === 今天) for (let m = 0; m < 3; m++) if (b.ate & (1 << m)) 吃過[m] = true;
 const 發過 = (await get(`pushed/${今天}`)) || {};
 
 let 要發 = null;
