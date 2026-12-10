@@ -1,8 +1,10 @@
 name: ding-notify
-# 2026-12-10 重新存檔：重新登記排程
+# 2026-12-10 改成「接力」：GitHub 的排程（schedule）靠不住——12-10 整天只自己跑了一次，晚餐沒通知。
+# 現在一次跑 5.5 小時，裡面每分鐘檢查一次；快結束時自己再叫下一棒（workflow_dispatch）。
+# 排程只當保險：萬一接力斷了，排程哪次有跑到就會把它接回來。同一時間只會有一棒在跑（concurrency）。
 on:
   schedule:
-    - cron: '*/5 21-23,0-12 * * *'   # 台灣 05:00–20:59（UTC+8）
+    - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
       meal:
@@ -14,19 +16,36 @@ on:
         description: '模擬第幾則'
         type: choice
         options: ['1 用餐時間到', '2 過了30分鐘', '3 剩最後5分鐘']
-concurrency: ding-notify
+permissions:
+  contents: read
+  actions: write        # 接力要用：自己叫下一棒
+# 模擬測試走另一組，不用排在 5.5 小時的接力後面
+concurrency: ding-notify-${{ (inputs.meal == '早餐' || inputs.meal == '午餐' || inputs.meal == '晚餐') && 'test' || 'loop' }}
 jobs:
   notify:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - run: node notify.mjs
+      - name: 檢查並發通知
         env:
           BOARD_ID: ${{ secrets.BOARD_ID }}
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
           VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
           TEST_MEAL: ${{ inputs.meal }}
           TEST_K: ${{ inputs.which }}
+        run: |
+          case "$TEST_MEAL" in 早餐|午餐|晚餐) node notify.mjs; exit 0;; esac
+          END=$((SECONDS + 19800))          # 5.5 小時
+          while [ $SECONDS -lt $END ]; do
+            echo "── $(TZ=Asia/Taipei date '+%H:%M:%S')"
+            node notify.mjs || echo "這次失敗，下一分鐘再試"
+            sleep 55
+          done
+      - name: 叫下一棒
+        if: ${{ always() && inputs.meal != '早餐' && inputs.meal != '午餐' && inputs.meal != '晚餐' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ding-notify -R "$GITHUB_REPOSITORY" --ref main
