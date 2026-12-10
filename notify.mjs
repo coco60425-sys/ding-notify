@@ -22,6 +22,9 @@ const 現在 = tw.getUTCHours() * 60 + tw.getUTCMinutes();
 const b = await get('board');
 if ((!b || !b.flavor) && !['早餐', '午餐', '晚餐'].includes(process.env.TEST_MEAL)) { console.log('沒有小人，不提醒'); process.exit(0); }
 const 時間 = b ? [b.b, b.l, b.d] : [];
+// 2026-12-10 她決定「裝置發，不行再 GitHub 發」：裝置每分鐘報到一次（board.seen），3 分鐘內有報到 ＝ 裝置在線、它自己會發，這裡不重複發。
+const 裝置在線 = b && typeof b.seen === 'number' && Date.now() - b.seen < 3 * 60e3;
+if (裝置在線 && !['早餐', '午餐', '晚餐'].includes(process.env.TEST_MEAL)) { console.log('裝置在線，由裝置發'); process.exit(0); }
 const 吃過 = (await get(`eaten/${今天}`)) || {};
 // 2026-12-09 她問「提早吃飯打卡了還會通知嗎」：以前只看 eaten，但沒人寫它 → 打過卡照樣催。
 // 現在三個來源任一個說吃過就不發：手機打卡寫的 eaten、手機最後一次打卡 checkin、板子回報的 ate（滑桿打卡也算）。
