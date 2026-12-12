@@ -44,8 +44,21 @@ jobs:
             node notify.mjs || echo "這次失敗，下一分鐘再試"
             sleep 55
           done
+  # 2026-12-12 「叫下一棒」搬到另一個 job：12-11 23:44 GitHub 的機器自己出錯（internal error），
+  # 整個 notify job 被砍掉，原本放在同一個 job 最後一步的「叫下一棒」沒機會跑，接力斷了 4 小時。
+  # 分開之後，notify 不管是正常結束、失敗還是被砍，這個 job 都會在另一台機器上跑，把下一棒叫起來。
+  next:
+    needs: notify
+    if: ${{ always() && inputs.meal != '早餐' && inputs.meal != '午餐' && inputs.meal != '晚餐' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
       - name: 叫下一棒
-        if: ${{ always() && inputs.meal != '早餐' && inputs.meal != '午餐' && inputs.meal != '晚餐' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ding-notify -R "$GITHUB_REPOSITORY" --ref main
+        run: |
+          for i in 1 2 3 4 5; do
+            gh workflow run ding-notify -R "$GITHUB_REPOSITORY" --ref main && exit 0
+            echo "第 $i 次沒叫成功，20 秒後再試"; sleep 20
+          done
+          exit 1
